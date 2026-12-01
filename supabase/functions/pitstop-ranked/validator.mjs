@@ -1,7 +1,9 @@
 import * as rules from './pit-core.js';
-const C=globalThis.PitStop||rules.default;
+import * as legacyRules from './pit-core-v3.js';
+const current=globalThis.PitStop||rules.default,legacy=globalThis.PitStopV3||legacyRules.default;
 export function replay(challenge,events){
- if(!challenge||challenge.ruleset!==C.RULESET||!Number.isInteger(challenge.arrival_ms)||challenge.arrival_ms<2000||challenge.arrival_ms>5000)throw Error('Invalid run challenge');
+ const C=challenge?.ruleset===current.RULESET?current:challenge?.ruleset===legacy.RULESET?legacy:null;
+ if(!C||!challenge||challenge.ruleset!==C.RULESET||!Number.isInteger(challenge.arrival_ms)||challenge.arrival_ms<2000||challenge.arrival_ms>5000)throw Error('Invalid run challenge');
  if(!Array.isArray(events)||events.length<2||events.length>2048)throw Error('Incomplete run replay');
  const state=C.create(0,challenge.arrival_ms,challenge.order);let last=-1,pressed=false;
  for(let index=0;index<events.length;index++){

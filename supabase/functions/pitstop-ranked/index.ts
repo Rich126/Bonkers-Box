@@ -18,9 +18,10 @@ Deno.serve(async(req:Request)=>{const origin=req.headers.get('Origin')||'';const
  if(!KEYS.has(req.headers.get('apikey')||''))return reply({error:'Invalid API key'},401);
  try{const data=await body(req);
   if(data.action==='start'){
+   if(data.ruleset!==undefined&&!['pitstop-v3','pitstop-v4'].includes(data.ruleset))return reply({error:'Invalid challenge format'},400);
    const name=validName(data.name);if(name.length<2||typeof data.device!=='string'||!/^[a-f0-9-]{32,64}$/i.test(data.device))return reply({error:'Enter a valid crew name'},400);
    const order=[0,1,2,3];for(let i=3;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[order[i],order[j]]=[order[j],order[i]];}
-   const token=hex(crypto.getRandomValues(new Uint8Array(32)));const result=await db('rpc/pitstop_ranked_begin','POST',{p_name:name,p_device_hash:await hash(data.device),p_token_hash:await hash(token),p_order:order,p_arrival_ms:2000+crypto.getRandomValues(new Uint32Array(1))[0]%3001});
+   const token=hex(crypto.getRandomValues(new Uint8Array(32)));const result=await db(data.ruleset==='pitstop-v4'?'rpc/pitstop_ranked_begin_any_order':'rpc/pitstop_ranked_begin','POST',{p_name:name,p_device_hash:await hash(data.device),p_token_hash:await hash(token),p_order:order,p_arrival_ms:2000+crypto.getRandomValues(new Uint32Array(1))[0]%3001});
    return reply({...result,token});
   }
   if(data.action==='finish'){
