@@ -1,9 +1,9 @@
 name: Think Twice Live
 on:
   push:
-    paths: ['think-twice/**', 'supabase/think-twice.sql', 'supabase/functions/think-twice/**', '.github/workflows/think-twice.yml']
+    paths: ['think-twice/**', 'supabase/think-twice*.sql', 'supabase/functions/think-twice/**', '.github/workflows/think-twice.yml']
   pull_request:
-    paths: ['think-twice/**', 'supabase/think-twice.sql', 'supabase/functions/think-twice/**', '.github/workflows/think-twice.yml']
+    paths: ['think-twice/**', 'supabase/think-twice*.sql', 'supabase/functions/think-twice/**', '.github/workflows/think-twice.yml']
 jobs:
   verify:
     runs-on: ubuntu-latest

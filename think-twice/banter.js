@@ -22,7 +22,7 @@ const endings={
  void:pair('We are putting that question in a drawer marked “absolutely not”. Lives safe; dignity negotiable.','Guardamos esa pregunta en el cajón de «de ninguna manera». Vidas a salvo; la dignidad es negociable.'),
  all_out:pair('The questions have won this one. Shall we tell everyone we were just testing the buttons?','Esta vez han ganado las preguntas. ¿Decimos que solo estábamos probando los botones?'),
  ended:pair('The host has called time. A beautifully efficient way to avoid the next question.','El anfitrión ha dado por terminada la partida. Una forma muy eficaz de evitar la siguiente pregunta.'),
- complete:pair('A round of applause for our survivors! Please use your powers responsibly in the next family argument.','¡Un aplauso para los supervivientes! Usad vuestros poderes con responsabilidad en la próxima discusión familiar.')
+ complete:pair('A round of applause for our champion! Please use your powers responsibly in the next family argument.','¡Un aplauso para la persona campeona! Usa tus poderes con responsabilidad en la próxima discusión familiar.')
 };
 const sweeps=[
  pair('Everybody got it! Was that teamwork, or should I check the seating plan?','¡Todos habéis acertado! ¿Trabajo en equipo o debería revisar los asientos?'),
@@ -31,6 +31,8 @@ const sweeps=[
 function line(state,locale='en'){
  const r=state?.room;if(!r||!['reveal','finished'].includes(r.phase)||r.question_index<0)return '';
  let out;if(r.phase==='finished'&&r.end_reason==='ended')out=endings.ended;else if(r.voided)out=endings.void;else if(r.phase==='finished')out=endings[r.end_reason]||endings.complete;
+ else if(r.all_missed)out=pair('Even the question looked surprised by that. Everybody stays in; let us try another.','Hasta la pregunta se ha sorprendido. Seguís todos; probemos con otra.');
+ else if(r.tie_break_pending||r.tie_break)out=pair('Still more than one of you? Right, the questions are taking the gloves off.','¿Todavía sois más de uno? Bien, las preguntas se van a poner serias.');
  else{const answered=(state.players||[]).filter(p=>p.status);const clean=answered.length>0&&answered.every(p=>p.status==='correct');
  out=clean&&r.question_index%3===1?sweeps[(r.game_no-1)%sweeps.length]:rounds[Math.min(14,r.question_index)];}
  return out[locale==='es'?'es':'en'];

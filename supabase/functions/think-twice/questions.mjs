@@ -25,3 +25,5 @@ export const QUESTIONS=[
 
 ];
 export function buildDeck(picks){return QUESTIONS.map((variants,i)=>{const n=picks?.[i]??0,q=JSON.parse(JSON.stringify(variants[n%variants.length]));if(q.kind==='choice'){const turn=(n>>1)%4,old=Number(q.accepted[0]);for(const lang of ['en','es'])q.choices[lang]=q.choices[lang].slice(turn).concat(q.choices[lang].slice(0,turn));q.accepted=[String((old-turn+4)%4)];}return q;});}
+
+export {buildTieQuestion} from './tie-questions.mjs';

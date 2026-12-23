@@ -1,4 +1,4 @@
-import {buildDeck} from './questions.mjs';
+import {buildDeck,buildTieQuestion} from './questions.mjs';
 const BASE=Deno.env.get('SUPABASE_URL')||'';
 const envMap=(key:string)=>{try{return JSON.parse(Deno.env.get(key)||'{}');}catch{return {};}};
 const ADMIN=envMap('SUPABASE_SECRET_KEYS').default||Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'';
@@ -32,11 +32,12 @@ Deno.serve(async(req:Request)=>{const origin=req.headers.get('Origin')||'',heade
   }else{
    if(!uuid.test(player||'')||!/^[a-f0-9]{64}$/.test(token))return reply({error:'invalid_session'},401);
    if(data.action==='answer'){
-    if(!Number.isInteger(data.game_no)||data.game_no<1||!Number.isInteger(data.question_index)||data.question_index<0||data.question_index>14||typeof data.answer!=='string'||data.answer.length<1||data.answer.length>80)return reply({error:'bad_request'},400);
+    if(!Number.isInteger(data.game_no)||data.game_no<1||!Number.isInteger(data.question_index)||data.question_index<0||data.question_index>2147483646||typeof data.answer!=='string'||data.answer.length<1||data.answer.length>80)return reply({error:'bad_request'},400);
     payload={game_no:data.game_no,question_index:data.question_index,answer:data.answer};
    }
    if(['lives','remove'].includes(data.action)){if(!uuid.test(data.target_id||''))return reply({error:'bad_request'},400);payload.target_id=data.target_id;}
    if(data.action==='lives'){if(!Number.isInteger(data.lives)||data.lives<0||data.lives>2)return reply({error:'bad_request'},400);payload.lives=data.lives;}
+   if(data.action==='next')payload.tie_question=buildTieQuestion(crypto.getRandomValues(new Uint8Array(16)));
    if(data.action==='restart')payload.deck=buildDeck(crypto.getRandomValues(new Uint8Array(15)));
   }
   let value:any;
