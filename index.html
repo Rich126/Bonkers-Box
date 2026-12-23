@@ -58,6 +58,11 @@
 </style>
 
 
+<style id="think-twice-navigation">
+/* Dedicated Think Twice game entrances. */
+.bb-tt-feature{display:flex;align-items:center;gap:18px;padding:22px;margin:16px 0 25px;border:1px solid #f6d87877;border-radius:23px;background:radial-gradient(circle at 100% 0,#f6d87815,transparent 65%),#181b30;color:#fff;text-decoration:none;box-shadow:0 12px 35px #0004}.bb-tt-feature img{width:80px;height:80px;flex-shrink:0}.bb-tt-feature-copy{min-width:0}.bb-tt-feature .bb-game-kicker,.bb-game-kicker{display:block;font-size:10px;font-weight:900;letter-spacing:1.5px;color:#f6d878;margin-bottom:7px}.bb-tt-feature strong{display:block;font-size:clamp(24px,6vw,32px);letter-spacing:-.7px}.bb-tt-feature small{display:block;color:#cbd0e1;line-height:1.45;margin:8px 0 12px;font-size:13px}.bb-tt-feature b{color:#f6d878;font-size:12px;letter-spacing:.4px}.bb-tt-feature:focus-visible,.bb-live-game-card a:focus-visible{outline:3px solid #f6d878;outline-offset:4px}.bb-live-game-card{padding:25px;border:1px solid #f6d87866;border-radius:24px;background:radial-gradient(circle at 100% 0,#f6d87818,transparent 65%),#181b30;margin:18px 0;box-shadow:0 12px 35px #0004}.bb-live-game-heading{display:flex;gap:18px;align-items:center;text-decoration:none;color:#fff}.bb-live-game-heading img{width:84px;height:84px;flex-shrink:0}.bb-live-game-heading h2{font-size:31px;letter-spacing:-1px;margin:0 0 8px}.bb-live-game-heading p{font-size:14px;line-height:1.5;margin:0;color:#cbd0e1}.bb-game-stats{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}.bb-game-stats span{font-size:11px;border:1px solid #ffffff22;color:#d9d7df;border-radius:30px;padding:7px 10px}.bb-game-buttons{display:grid;grid-template-columns:1fr 1fr;gap:10px}.bb-game-buttons a{display:flex;align-items:center;justify-content:center;text-align:center;min-height:51px;padding:12px;border:1px solid #f6d87866;background:#f6d878;color:#181b30;font-size:14px;font-weight:900;text-decoration:none;border-radius:13px}.bb-game-buttons a:last-child{background:#f6d8780b;color:#f6d878}.bb-live-picker-title{font-size:24px;margin:10px 0}.bb-live-picker-note{color:#c7bddc;font-size:14px;line-height:1.5}.bb-live-game-card h2,.bb-live-game-card p{overflow-wrap:anywhere}@media(max-width:430px){.bb-tt-feature{gap:13px;padding:19px}.bb-tt-feature img{width:58px;height:58px}.bb-live-game-card{padding:20px}.bb-live-game-heading{gap:13px;align-items:flex-start}.bb-live-game-heading img{width:58px;height:58px}.bb-live-game-heading h2{font-size:25px}.bb-game-buttons{grid-template-columns:1fr}.bb-live-game-heading p{font-size:13px}}
+</style>
+
 <style id="sg-intro-styles">
 /* Spencer Games studio-style startup ident. Plays once per browser session. */
 #sg-intro{
@@ -173,7 +178,7 @@
 </style>
 <link rel="stylesheet" href="assets/spencer-theme.css?v=4.19">
 <script src="/version.js?v=4.21"></script>
-<script src="language-es.js?v=4.21-thinktwice-1"></script>
+<script src="language-es.js?v=4.21-thinktwice-2"></script>
 <script src="language.js?v=4.21-site-es-2"></script>
 <script src="fault-finder/event.js?v=1"></script>
 </head>
@@ -3865,6 +3870,9 @@ try {
 <div id="bb-welcome" aria-label="Spencer Games mode selection">
  <div class="bb-guide-inner">
   <img class="bb-welcome-logo" src="assets/spencer-games-logo.png" alt="Spencer Games — Family. Fun. Compete Together.">
+  <a id="bb-featured-thinktwice" class="bb-tt-feature" href="think-twice/">
+   <img src="think-twice/icon.svg" alt=""><div class="bb-tt-feature-copy"><span class="bb-game-kicker">NEW GAME · LIVE MULTIPLAYER</span><strong>Think Twice Live</strong><small>Two lives. Fifteen logic puzzles. The host plays too.</small><b>PLAY THINK TWICE →</b></div>
+  </a>
   <p class="bb-guide-sub">How are you playing today?</p>
   <div class="bb-mode-grid">
    <button id="bb-local-mode" class="bb-mode-card local" type="button">
@@ -3872,12 +3880,12 @@ try {
     <span class="bb-mode-pill">PLAY NOW</span>
    </button>
    <button id="bb-multiplayer-mode" class="bb-mode-card live" type="button">
-    <div><div class="bb-mode-icon">🌐</div><h2>Multiplayer Mode</h2><p>Spencer Live. Everyone joins on their own phone for online quizzes, creative rounds and simultaneous Speedway racing.</p></div>
+    <div><div class="bb-mode-icon">🌐</div><h2>Multiplayer Mode</h2><p>Choose Think Twice Live, Party Games or Speedway Live. Everyone plays on their own phone.</p></div>
     <span class="bb-mode-pill">SPENCER LIVE</span>
    </button>
   </div>
   <button id="bb-rules-first" class="bb-guide-btn bb-guide-secondary">See the Local games guide</button>
-  <div class="bb-guide-note">Local Mode contains everything already built. Multiplayer Mode is where the new online games will live.</div>
+  <div class="bb-guide-note">Choose a game above, or browse Local Mode and Multiplayer Mode.</div>
  </div>
 </div>
 
@@ -3888,17 +3896,27 @@ try {
    <div class="bb-live-title">SPENCER <span>LIVE</span></div>
    <p class="bb-live-sub">The online multiplayer side of Spencer Games. Grab your phones, join a room and play together.</p>
   </div>
-  <div class="bb-guide-card">
-   <span class="bb-soon">SPENCER LIVE</span>
-   <h2>How are you playing?</h2>
-   <p>Use the main screen to host. Everyone else joins from their own phone.</p>
+  <h2 class="bb-live-picker-title">Choose a multiplayer game</h2>
+  <p class="bb-live-picker-note">Pick your game, then host a room or join your friends.</p>
+  <section class="bb-live-game-card" aria-labelledby="bb-thinktwice-title">
+   <a id="bb-live-thinktwice" class="bb-live-game-heading" href="think-twice/">
+    <img src="think-twice/icon.svg" alt=""><div><span class="bb-game-kicker">LIVE LOGIC GAME</span><h2 id="bb-thinktwice-title">Think Twice Live</h2><p>Can you survive all 15 puzzles? Everyone has two lives, and the host plays along.</p></div>
+   </a>
+   <div class="bb-game-stats"><span>15 rounds</span><span>♥ ♥ Two lives each</span><span>Host plays too</span></div>
+   <div class="bb-game-buttons"><a id="bb-thinktwice-host" href="think-twice/?mode=host">Host Think Twice</a><a id="bb-thinktwice-join" href="think-twice/?mode=join">Join Think Twice</a></div>
+  </section>
+  <section class="bb-guide-card">
+   <h2>Party Games</h2>
+   <p>Quiz, pictures, audio and Party Mountain.</p>
    <div class="bb-live-launch-grid">
     <button id="bb-live-host" class="bb-live-launch host" type="button"><span class="bb-live-launch-icon">📺</span><strong>Host Party Games</strong><small>Create a room for the quiz, Creative Party or Spencer Mix.</small><b>HOST →</b></button>
     <button id="bb-live-join" class="bb-live-launch join" type="button"><span class="bb-live-launch-icon">📱</span><strong>Join Party Games</strong><small>Enter the room code, pick your name and join from this device.</small><b>JOIN →</b></button>
-    <button id="bb-live-thinktwice" class="bb-live-launch host" type="button"><span class="bb-live-launch-icon">🧠</span><strong>Think Twice Live</strong><small>15 logic puzzles, two lives each. Everyone answers on their own phone, including the host.</small><b>PLAY THINK TWICE →</b></button>
-    <button id="bb-live-speedway" class="bb-live-launch speedway" type="button"><span class="bb-live-launch-icon">🏍️</span><strong>Speedway Live</strong><small>2–4 riders race simultaneously. Host on the main screen and join from each rider's phone.</small><b>OPEN SPEEDWAY LIVE →</b></button>
    </div>
-  </div>
+  </section>
+  <section class="bb-guide-card">
+   <h2>Speedway Live</h2>
+   <div class="bb-live-launch-grid"><button id="bb-live-speedway" class="bb-live-launch speedway" type="button"><span class="bb-live-launch-icon">🏍️</span><strong>Speedway Live</strong><small>2–4 riders race simultaneously. Host on the main screen and join from each rider's phone.</small><b>OPEN SPEEDWAY LIVE →</b></button></div>
+  </section>
   <div class="bb-guide-card">
    <h3>Built for what comes next</h3>
    <div class="bb-live-actions">
@@ -3960,7 +3978,6 @@ try {
  document.getElementById('bb-live-back').onclick=function(){live.style.display='none';welcome.style.display='block';document.body.style.overflow='hidden';};
  document.getElementById('bb-live-host').onclick=function(){window.location.href='live/?mode=host';};
  document.getElementById('bb-live-join').onclick=function(){window.location.href='live/?mode=join';};
- document.getElementById('bb-live-thinktwice').onclick=function(){window.location.href='think-twice/';};
  document.getElementById('bb-live-speedway').onclick=function(){window.location.href='speedway/live.html?v=4.21';};
  document.getElementById('bb-rules-first').onclick=openHelp;
  document.getElementById('bb-help-button').onclick=openHelp;
