@@ -173,7 +173,7 @@
 </style>
 <link rel="stylesheet" href="assets/spencer-theme.css?v=4.19">
 <script src="/version.js?v=4.21"></script>
-<script src="language-es.js?v=4.21-pit-order-1"></script>
+<script src="language-es.js?v=4.21-thinktwice-1"></script>
 <script src="language.js?v=4.21-site-es-2"></script>
 <script src="fault-finder/event.js?v=1"></script>
 </head>
@@ -3708,6 +3708,7 @@ function GuessOrDie({ players: initPlayers, onMenu }) {
                     React.createElement("button", { onClick: () => { reset(); onMenu(); }, style: { background: "none", border: "none", color: "rgba(255,255,255,.2)", cursor: "pointer", fontSize: 10, fontFamily: "'Fredoka'" } }, "\uD83C\uDFE0 Menu")))))));
 }
 const GAMES = [
+    { id: "thinktwice", name: "Think Twice Live", desc: "15 original logic puzzles. Two lives each. Play live on your phones, with the host in the game too!", icon: "think-twice/icon.svg?v=1", emoji: "🧠", emoji2: "♥", color: "#F6D878", bg: "linear-gradient(135deg,#111426,#34304a)", tags: ["Live multiplayer", "2 Lives"] },
     { id: "faultfinder", name: "Fault Finder: Night Shift", desc: "Six machines down. Roam a 16-bit factory, investigate hidden faults and save the shift. A two-week special event!", icon: "fault-finder/icon.svg?v=1", emoji: "🔧", emoji2: "⚙️", color: "#A5E2B2", bg: "linear-gradient(135deg,#102a32,#355547)", tags: ["Limited • 2 weeks", "Solo", "16-bit"] },
     { id: "pitstop", name: "Pit Stop Sprint", desc: "Change all four tyres, beat the clock and climb the online leaderboard. Jump the green light or release early and get a 3-second penalty!", emoji: "🔧", emoji2: "🏎️", color: "#00DFBD", bg: "linear-gradient(135deg,#071916,#1c4636)", tags: ["Pit crew", "1 Player"] },
     { id: "dive", name: "Treasure Dive!", desc: "Party Mode: pirate shop, monster shields, ocean events and bonus awards!", emoji: "🌊", emoji2: "🤿", color: "#FFD700", bg: "linear-gradient(135deg,#0A4C6A,#063552)", tags: ["Luck", "2-6"] },
@@ -3780,7 +3781,7 @@ function BonkersBox() {
     const [playerCount, setPlayerCount] = useState(4);
     const [players, setPlayers] = useState(ALL_AVATARS.slice(0, 4).map(p => (Object.assign(Object.assign({}, p), { score: 0 }))));
     const goMenu = () => setScreen("menu");
-    const selectGame = id => setScreen(id === "faultfinder" ? "faultfinder" : id === "pitstop" ? "pitstop" : id === "kvp" ? "kvp" : id === "rallycrossx" ? "rallycrossx" : id === "tanks" ? "tanks" : id === "trackfield" ? "trackfield" : id === "supercross" ? "supercross" : id === "speedway" ? "speedway" : id === "holeshot" ? "holeshot" : id === "flash" ? "flash" : id === "swatthat" ? "swatthat" : `setup-${id}`);
+    const selectGame = id => id === "thinktwice" ? (window.location.href = "think-twice/") : setScreen(id === "faultfinder" ? "faultfinder" : id === "pitstop" ? "pitstop" : id === "kvp" ? "kvp" : id === "rallycrossx" ? "rallycrossx" : id === "tanks" ? "tanks" : id === "trackfield" ? "trackfield" : id === "supercross" ? "supercross" : id === "speedway" ? "speedway" : id === "holeshot" ? "holeshot" : id === "flash" ? "flash" : id === "swatthat" ? "swatthat" : `setup-${id}`);
     return (React.createElement(React.Fragment, null,
         React.createElement("style", null, STYLES),
         screen === "menu" && React.createElement(MainMenu, { onSelectGame: selectGame }),
@@ -3894,6 +3895,7 @@ try {
    <div class="bb-live-launch-grid">
     <button id="bb-live-host" class="bb-live-launch host" type="button"><span class="bb-live-launch-icon">📺</span><strong>Host Party Games</strong><small>Create a room for the quiz, Creative Party or Spencer Mix.</small><b>HOST →</b></button>
     <button id="bb-live-join" class="bb-live-launch join" type="button"><span class="bb-live-launch-icon">📱</span><strong>Join Party Games</strong><small>Enter the room code, pick your name and join from this device.</small><b>JOIN →</b></button>
+    <button id="bb-live-thinktwice" class="bb-live-launch host" type="button"><span class="bb-live-launch-icon">🧠</span><strong>Think Twice Live</strong><small>15 logic puzzles, two lives each. Everyone answers on their own phone, including the host.</small><b>PLAY THINK TWICE →</b></button>
     <button id="bb-live-speedway" class="bb-live-launch speedway" type="button"><span class="bb-live-launch-icon">🏍️</span><strong>Speedway Live</strong><small>2–4 riders race simultaneously. Host on the main screen and join from each rider's phone.</small><b>OPEN SPEEDWAY LIVE →</b></button>
    </div>
   </div>
@@ -3958,6 +3960,7 @@ try {
  document.getElementById('bb-live-back').onclick=function(){live.style.display='none';welcome.style.display='block';document.body.style.overflow='hidden';};
  document.getElementById('bb-live-host').onclick=function(){window.location.href='live/?mode=host';};
  document.getElementById('bb-live-join').onclick=function(){window.location.href='live/?mode=join';};
+ document.getElementById('bb-live-thinktwice').onclick=function(){window.location.href='think-twice/';};
  document.getElementById('bb-live-speedway').onclick=function(){window.location.href='speedway/live.html?v=4.21';};
  document.getElementById('bb-rules-first').onclick=openHelp;
  document.getElementById('bb-help-button').onclick=openHelp;
