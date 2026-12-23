@@ -3,3 +3,5 @@
 .result>.status{display:block;margin-bottom:14px}.layout>div>.panel+.panel{margin-top:20px}
 
 .game-title{font-size:clamp(42px,6.5vw,72px);color:var(--ink);max-width:620px}.game-tagline{font-size:clamp(20px,2.5vw,27px);color:var(--gold);font-weight:500;line-height:1.35;letter-spacing:-.6px;margin-bottom:20px}#host-panel,#join-panel{scroll-margin-top:22px}#host-panel:target,#join-panel:target{border-color:var(--gold)}@media(max-width:560px){h1.game-title{font-size:54px;letter-spacing:-2.5px}}
+
+.quizmaster{display:flex;gap:14px;align-items:flex-start;padding:21px;border-radius:20px;background:linear-gradient(135deg,#f6d87812,#fa8bb408);border:1px solid #f6d87835;margin-top:20px}.quizmaster-mic{width:38px;height:38px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;background:#f6d87815;font-size:22px}.quizmaster p{margin:8px 0 0;font-size:15px;line-height:1.6;color:var(--ink)}.quizmaster .eyebrow{color:var(--gold);font-size:9px;letter-spacing:1.5px}.quizmaster>div{min-width:0}@media(max-width:560px){.quizmaster{padding:18px;gap:10px}.quizmaster p{font-size:14px}}
