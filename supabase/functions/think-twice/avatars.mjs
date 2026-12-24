@@ -7,6 +7,7 @@ export function validPortrait(value){
 }
 export function avatarPayload(data){
  const s=data.avatar_style??{preset:0,colour:0};if(!s||Array.isArray(s)||typeof s!=='object'||!Number.isInteger(s.preset)||s.preset<0||s.preset>7||!Number.isInteger(s.colour)||s.colour<0||s.colour>5)return null;
+ const style={preset:s.preset,colour:s.colour};for(const [key,max]of Object.entries({skin:8,hair:8,wig:4,glasses:3,hat:4,earrings:3})){if(s[key]===undefined)continue;if(!Number.isInteger(s[key])||s[key]<0||s[key]>max)return null;style[key]=s[key];}
  const image=data.avatar_image??null;if(image!==null&&!validPortrait(image))return null;
- return {avatar_style:{preset:s.preset,colour:s.colour},avatar_image:image};
+ return {avatar_style:style,avatar_image:image};
 }
