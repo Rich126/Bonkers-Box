@@ -2,6 +2,7 @@
 create table public.tt_rooms(
  id uuid primary key default gen_random_uuid(),code text unique not null check(code ~ '^[A-Z0-9]{6}$'),
  title text not null check(char_length(title) between 1 and 60),host_id uuid,deck jsonb not null check(jsonb_typeof(deck)='array' and jsonb_array_length(deck)>=15),
+ question_history jsonb not null default '[]' check(jsonb_typeof(question_history)='array'),question_bank jsonb,
  phase text not null default 'lobby' check(phase in('lobby','question','reveal','finished','closed')),
  game_no integer not null default 1,question_index integer not null default -1,seconds integer not null default 30 check(seconds between 15 and 120),
  starting_players integer not null default 0 check(starting_players>=0),winner_id uuid,
@@ -111,8 +112,22 @@ create function public.tt_gate(p_key text,p_seconds integer,p_limit integer) ret
 declare count integer;
 begin insert into public.tt_rate_limits(key,bucket) values(p_key,floor(extract(epoch from clock_timestamp())/p_seconds)::bigint) on conflict(key,bucket) do update set hits=tt_rate_limits.hits+1 returning hits into count;return count<=p_limit;end $$;
 
+-- Private question history contains identifiers only, never client-supplied answers.
+create function public.tt_merge_questions(p_a jsonb,p_b jsonb) returns jsonb language sql immutable security invoker set search_path=pg_catalog,public as $$
+ select coalesce(jsonb_agg(id order by id),'[]'::jsonb) from(select distinct value as id from jsonb_array_elements_text((case when jsonb_typeof(p_a)='array' then p_a else '[]'::jsonb end)||(case when jsonb_typeof(p_b)='array' then p_b else '[]'::jsonb end)) where value ~ '^[a-z0-9-]{1,64}$') ids
+$$;
+create function public.tt_pick_deck(p_pool jsonb,p_seen jsonb) returns jsonb language plpgsql immutable security invoker set search_path=pg_catalog,public as $$
+declare chosen jsonb;result jsonb default '[]';i integer;
+begin
+ if jsonb_typeof(p_pool) is distinct from 'array' or jsonb_array_length(p_pool)<>15 then return null;end if;
+ for i in 0..14 loop
+  if jsonb_typeof(p_pool->i) is distinct from 'array' then return null;end if;
+  select candidate.value into chosen from jsonb_array_elements(p_pool->i) with ordinality candidate(value,position) where jsonb_typeof(candidate.value)='object' and candidate.value->>'kind'='choice' and candidate.value->>'id' is not null and not(coalesce(p_seen,'[]') ? (candidate.value->>'id')) order by candidate.position limit 1;
+  if chosen is null then return null;end if;result=result||jsonb_build_array(chosen);
+ end loop;return result;
+end $$;
 create function public.tt_command(p_action text,p_player uuid,p_token text,p_payload jsonb) returns jsonb language plpgsql security invoker set search_path=pg_catalog,public as $$
-declare r public.tt_rooms;p public.tt_players;a public.tt_answers;target public.tt_players;v_name text;new_lives integer;
+declare r public.tt_rooms;p public.tt_players;a public.tt_answers;target public.tt_players;v_name text;new_lives integer;seen jsonb;pool jsonb;fresh jsonb;tie jsonb;
 begin
  if p_action in('create','join') then
   v_name=p_payload->>'name';if v_name is null or char_length(v_name) not between 2 and 24 or v_name<>btrim(v_name) or v_name ~ '[[:cntrl:]]' or coalesce(p_token,'') !~ '^[a-f0-9]{64}$' then return jsonb_build_object('error','invalid_name');end if;
@@ -120,8 +135,10 @@ begin
    if jsonb_typeof(p_payload->'deck') is distinct from 'array' or jsonb_array_length(p_payload->'deck')<>15 or exists(select 1 from jsonb_array_elements(p_payload->'deck') q where jsonb_typeof(q->'accepted') is distinct from 'array' or jsonb_array_length(q->'accepted')<1) then return jsonb_build_object('error','invalid_deck');end if;
    if coalesce(p_payload->>'code','') !~ '^[A-Z0-9]{6}$' or char_length(coalesce(p_payload->>'title','')) not between 1 and 60 or (p_payload->>'seconds')::integer not between 15 and 120 then return jsonb_build_object('error','bad_request');end if;
    if exists(select 1 from public.tt_rooms where code=p_payload->>'code') then return jsonb_build_object('error','code_collision');end if;
+   seen=public.tt_merge_questions('[]',p_payload->'seen_questions');pool=p_payload->'question_pool';fresh=p_payload->'deck';
+   if pool is not null then fresh=public.tt_pick_deck(pool,seen);if fresh is null then return jsonb_build_object('error','question_bank_exhausted');end if;end if;
    perform public.tt_cleanup();
-   begin insert into public.tt_rooms(code,title,deck,seconds) values(p_payload->>'code',p_payload->>'title',p_payload->'deck',(p_payload->>'seconds')::integer) returning * into r;exception when unique_violation then return jsonb_build_object('error','code_collision');end;
+   begin insert into public.tt_rooms(code,title,deck,seconds,question_history,question_bank) values(p_payload->>'code',p_payload->>'title',fresh,(p_payload->>'seconds')::integer,seen,pool) returning * into r;exception when unique_violation then return jsonb_build_object('error','code_collision');end;
   else
    select * into r from public.tt_rooms where code=p_payload->>'code' for update;if not found then return jsonb_build_object('error','invalid_code');end if;
    perform public.tt_sweep(r.id);select * into r from public.tt_rooms where id=r.id;
@@ -129,6 +146,8 @@ begin
    if r.phase<>'lobby' then return jsonb_build_object('error','game_started');end if;
    if exists(select 1 from public.tt_players where room_id=r.id and left_at is null and lower(name)=lower(v_name)) then return jsonb_build_object('error','name_taken');end if;
    if (select count(*) from public.tt_players where room_id=r.id and left_at is null)>=60 then return jsonb_build_object('error','room_full');end if;
+   seen=public.tt_merge_questions(r.question_history,p_payload->'seen_questions');pool=coalesce(p_payload->'question_pool',r.question_bank);
+   if pool is not null then fresh=public.tt_pick_deck(pool,seen);if fresh is null then return jsonb_build_object('error','question_bank_exhausted');end if;update public.tt_rooms set deck=fresh,question_bank=pool,question_history=seen where id=r.id;end if;
   end if;
   insert into public.tt_players(room_id,token_hash,name,avatar_style,avatar_image,avatar_version) values(r.id,p_token,v_name,coalesce(p_payload->'avatar_style','{"preset":0,"colour":0}'::jsonb),p_payload->>'avatar_image',case when p_payload->>'avatar_image' is not null then gen_random_uuid() else null end) returning * into p;
   if p_action='create' then update public.tt_rooms set host_id=p.id where id=r.id;insert into public.tt_room_signals(room_id) values(r.id);else perform public.tt_touch(r.id);end if;
@@ -163,14 +182,22 @@ begin
   if p_action='start' and r.phase<>'lobby' or p_action='next' and r.phase<>'reveal' then return jsonb_build_object('error','wrong_phase');end if;
   if not exists(select 1 from public.tt_players where room_id=r.id and left_at is null and lives>0) then return jsonb_build_object('error','no_players');end if;
   if r.question_index>=14 then
-   if jsonb_typeof(p_payload->'tie_question') is distinct from 'object' or p_payload->'tie_question'->>'kind' is distinct from 'choice' or jsonb_typeof(p_payload->'tie_question'->'accepted') is distinct from 'array' or jsonb_array_length(p_payload->'tie_question'->'accepted')<>1 then return jsonb_build_object('error','tie_question_required');end if;
-   update public.tt_rooms set deck=deck||jsonb_build_array((p_payload->'tie_question')||jsonb_build_object('stage',r.question_index+2)) where id=r.id;
-  end if;
+   if jsonb_typeof(p_payload->'tie_pool')='array' then
+    select candidate.value into tie from jsonb_array_elements(p_payload->'tie_pool') with ordinality candidate(value,position) where candidate.value->>'kind'='choice' and candidate.value->>'id' is not null and not(r.question_history ? (candidate.value->>'id')) order by candidate.position limit 1;
+    if tie is null then return jsonb_build_object('error','tie_bank_exhausted');end if;
+   else tie=p_payload->'tie_question';end if;
+   if jsonb_typeof(tie) is distinct from 'object' or tie->>'kind' is distinct from 'choice' or jsonb_typeof(tie->'accepted') is distinct from 'array' or jsonb_array_length(tie->'accepted')<>1 then return jsonb_build_object('error','tie_question_required');end if;
+   if r.question_history ? (tie->>'id') then return jsonb_build_object('error','question_repeat');end if;
+   update public.tt_rooms set deck=deck||jsonb_build_array(tie||jsonb_build_object('stage',r.question_index+2)) where id=r.id;
+  elsif r.question_bank is not null and r.question_history ? (r.deck->(r.question_index+1)->>'id') then return jsonb_build_object('error','question_repeat');end if;
   update public.tt_rooms set phase='question',question_index=question_index+1,starting_players=case when p_action='start' then(select count(*) from public.tt_players entrants where entrants.room_id=r.id and entrants.left_at is null and entrants.lives>0) else starting_players end,deadline=clock_timestamp()+make_interval(secs=>r.seconds),paused=false,remaining_ms=null,voided=false,notice=null,end_reason=null,winner_id=null where id=r.id;
+  update public.tt_rooms set question_history=public.tt_merge_questions(question_history,jsonb_build_array(deck->question_index->>'id')) where id=r.id;
   update public.tt_players set eligible=lives>0 where room_id=r.id and left_at is null;
  elsif p_action='restart' then
   if jsonb_typeof(p_payload->'deck') is distinct from 'array' or jsonb_array_length(p_payload->'deck')<>15 then return jsonb_build_object('error','invalid_deck');end if;
-  update public.tt_rooms set phase='lobby',game_no=game_no+1,question_index=-1,starting_players=0,winner_id=null,deck=p_payload->'deck',deadline=null,paused=false,remaining_ms=null,voided=false,end_reason=null,notice=null where id=r.id;
+  seen=public.tt_merge_questions(r.question_history,p_payload->'seen_questions');pool=coalesce(p_payload->'question_pool',r.question_bank);fresh=p_payload->'deck';
+  if pool is not null then fresh=public.tt_pick_deck(pool,seen);if fresh is null then return jsonb_build_object('error','question_bank_exhausted');end if;end if;
+  update public.tt_rooms set phase='lobby',game_no=game_no+1,question_index=-1,starting_players=0,winner_id=null,deck=fresh,question_bank=pool,question_history=seen,deadline=null,paused=false,remaining_ms=null,voided=false,end_reason=null,notice=null where id=r.id;
   update public.tt_players set lives=2,correct_count=0,eligible=false where room_id=r.id and left_at is null;
  elsif p_action='pause' then
   if r.phase<>'question' then return jsonb_build_object('error','wrong_phase');end if;
@@ -203,7 +230,7 @@ begin
  else return jsonb_build_object('error','bad_request');end if;
  perform public.tt_touch(r.id);return public.tt_snapshot(r.id,p.id);
 end $$;
-revoke all on function public.tt_cleanup(),public.tt_norm(text),public.tt_touch(uuid),public.tt_reap(uuid),public.tt_outcome(uuid),public.tt_grade(uuid,boolean),public.tt_sweep(uuid),public.tt_snapshot(uuid,uuid),public.tt_gate(text,integer,integer),public.tt_command(text,uuid,text,jsonb) from public,anon,authenticated;
-grant execute on function public.tt_cleanup(),public.tt_norm(text),public.tt_touch(uuid),public.tt_reap(uuid),public.tt_outcome(uuid),public.tt_grade(uuid,boolean),public.tt_sweep(uuid),public.tt_snapshot(uuid,uuid),public.tt_gate(text,integer,integer),public.tt_command(text,uuid,text,jsonb) to service_role;
+revoke all on function public.tt_merge_questions(jsonb,jsonb),public.tt_pick_deck(jsonb,jsonb),public.tt_cleanup(),public.tt_norm(text),public.tt_touch(uuid),public.tt_reap(uuid),public.tt_outcome(uuid),public.tt_grade(uuid,boolean),public.tt_sweep(uuid),public.tt_snapshot(uuid,uuid),public.tt_gate(text,integer,integer),public.tt_command(text,uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function public.tt_merge_questions(jsonb,jsonb),public.tt_pick_deck(jsonb,jsonb),public.tt_cleanup(),public.tt_norm(text),public.tt_touch(uuid),public.tt_reap(uuid),public.tt_outcome(uuid),public.tt_grade(uuid,boolean),public.tt_sweep(uuid),public.tt_snapshot(uuid,uuid),public.tt_gate(text,integer,integer),public.tt_command(text,uuid,text,jsonb) to service_role;
 do $$ begin if exists(select 1 from pg_publication where pubname='supabase_realtime') and not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='tt_room_signals') then alter publication supabase_realtime add table public.tt_room_signals;end if;end $$;
 notify pgrst,'reload schema';

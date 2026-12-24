@@ -1,5 +1,5 @@
 import {avatarPayload} from './avatars.mjs';
-import {buildDeck,buildTieQuestion} from './questions.mjs';
+import {buildDeck,buildMainPool,buildTiePool,QUESTIONS} from './questions.mjs';
 const BASE=Deno.env.get('SUPABASE_URL')||'';
 const envMap=(key:string)=>{try{return JSON.parse(Deno.env.get(key)||'{}');}catch{return {};}};
 const ADMIN=envMap('SUPABASE_SECRET_KEYS').default||Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'';
@@ -8,10 +8,11 @@ const ORIGINS=new Set(['https://spencergames.co.uk','https://www.spencergames.co
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const hex=(a:Uint8Array)=>[...a].map(v=>v.toString(16).padStart(2,'0')).join('');
 const hash=async(value:string)=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))));
+const knownQuestions=new Set([...QUESTIONS.flat().map(q=>q.id),...buildTiePool().map(q=>q.id)]);
 const clean=(v:unknown,max:number)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]/g,'').trim().replace(/\s+/g,' ').slice(0,max):'';
 function roomCode(){const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return [...crypto.getRandomValues(new Uint8Array(6))].map(i=>chars[i%32]).join('');}
 async function rpc(name:string,payload:unknown){const headers:Record<string,string>={apikey:ADMIN,'Content-Type':'application/json'};if(ADMIN.startsWith('eyJ'))headers.Authorization='Bearer '+ADMIN;const r=await fetch(BASE+'/rest/v1/rpc/'+name,{method:'POST',headers,body:JSON.stringify(payload)});const value=await r.json();if(!r.ok)throw Error('Database unavailable');return value;}
-async function read(req:Request){if(!req.body)throw Error('Missing body');const reader=req.body.getReader(),parts:Uint8Array[]=[];let n=0;while(true){const v=await reader.read();if(v.done)break;n+=v.value.byteLength;if(n>65536){await reader.cancel();throw Error('Body too large');}parts.push(v.value);}const all=new Uint8Array(n);let at=0;for(const p of parts){all.set(p,at);at+=p.length;}return JSON.parse(new TextDecoder().decode(all));}
+async function read(req:Request){if(!req.body)throw Error('Missing body');const reader=req.body.getReader(),parts:Uint8Array[]=[];let n=0;while(true){const v=await reader.read();if(v.done)break;n+=v.value.byteLength;if(n>393216){await reader.cancel();throw Error('Body too large');}parts.push(v.value);}const all=new Uint8Array(n);let at=0;for(const p of parts){all.set(p,at);at+=p.length;}return JSON.parse(new TextDecoder().decode(all));}
 Deno.serve(async(req:Request)=>{const origin=req.headers.get('Origin')||'',headers:Record<string,string>={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','Access-Control-Allow-Headers':'apikey, content-type, authorization','Access-Control-Allow-Methods':'POST, OPTIONS'};if(ORIGINS.has(origin))headers['Access-Control-Allow-Origin']=origin;const reply=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers});
  if(origin&&!ORIGINS.has(origin))return reply({error:'origin_denied'},403);
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
@@ -38,9 +39,10 @@ Deno.serve(async(req:Request)=>{const origin=req.headers.get('Origin')||'',heade
    }
    if(['lives','remove'].includes(data.action)){if(!uuid.test(data.target_id||''))return reply({error:'bad_request'},400);payload.target_id=data.target_id;}
    if(data.action==='lives'){if(!Number.isInteger(data.lives)||data.lives<0||data.lives>2)return reply({error:'bad_request'},400);payload.lives=data.lives;}
-   if(data.action==='next')payload.tie_question=buildTieQuestion(crypto.getRandomValues(new Uint8Array(16)));
+   if(data.action==='next')payload.tie_pool=buildTiePool(crypto.getRandomValues(new Uint32Array(110)));
    if(data.action==='restart')payload.deck=buildDeck(crypto.getRandomValues(new Uint8Array(15)));
   }
+  if(['create','join','restart'].includes(data.action)){if(data.seen_questions!==undefined&&(!Array.isArray(data.seen_questions)||data.seen_questions.length>4096||data.seen_questions.some((id:any)=>typeof id!=='string'||id.length>64)))return reply({error:'bad_request'},400);payload.seen_questions=[...new Set((data.seen_questions||[]).filter((id:string)=>knownQuestions.has(id)))];payload.question_pool=buildMainPool(crypto.getRandomValues(new Uint8Array(15)));}
   if(['create','join','profile'].includes(data.action)){const avatar=avatarPayload(data);if(!avatar)return reply({error:'invalid_avatar'},400);Object.assign(payload,avatar);}
   if(data.action==='avatars'){if(!Array.isArray(data.player_ids)||data.player_ids.length>12||data.player_ids.some((id:any)=>typeof id!=='string'||!uuid.test(id)))return reply({error:'bad_request'},400);payload.player_ids=data.player_ids;}
   let value:any;

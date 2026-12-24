@@ -1,3 +1,4 @@
+import {EXTRA_QUESTIONS} from './extra-questions.mjs';
 // Original Spencer Games puzzles. No television question bank or show assets.
 export const normalize=value=>String(value??'').normalize('NFKD').replace(/\p{M}/gu,'').replace(/−/g,'-').toUpperCase().replace(/[^A-Z0-9-]/g,'');
 const pair=(en,es)=>({en,es});
@@ -6,7 +7,7 @@ const distractors={mugs:[9,13,5],coats:[2,9,11],labels:[11,25,35],stickers:[6,18
 function pick(stage,id,en,es,answer,why,porque){const options=[answer,...distractors[id]].map(String);return choice(stage,id,en,es,options,options.map(s=>s==='No one'?'Nadie':s),0,why,porque);}
 
 function choice(stage,id,en,es,options,opciones,index,why,porque){return {id,stage,kind:'choice',prompt:pair(en,es),choices:pair(options,opciones),accepted:[String(index)],answer:pair(options[index],opciones[index]),explanation:pair(why,porque),hint:pair('Choose one answer.','Elige una respuesta.')};}
-export const QUESTIONS=[
+export const LEGACY_QUESTIONS=[
  [pick(1,'mugs','A tray holds 9 blue mugs and 4 orange mugs. How many mugs are orange?','Una bandeja tiene 9 tazas azules y 4 naranjas. ¿Cuántas son naranjas?',4,'The question asks for orange mugs: 4.','Se pregunta por las tazas naranjas: 4.'),pick(1,'coats','Nine people arrive. Two are wearing red coats. How many are NOT wearing red coats?','Llegan nueve personas. Dos llevan abrigos rojos. ¿Cuántas NO llevan abrigo rojo?',7,'9 − 2 = 7.','9 − 2 = 7.')],
  [pick(2,'labels','A machine prints 5 labels per minute at a steady rate. How many labels does it print in 6 minutes?','Una máquina imprime 5 etiquetas por minuto a ritmo constante. ¿Cuántas imprime en 6 minutos?',30,'5 × 6 = 30.','5 × 6 = 30.'),pick(2,'stickers','24 stickers are shared equally between 6 packs. How many stickers are in each pack?','Se reparten 24 pegatinas por igual en 6 paquetes. ¿Cuántas hay en cada paquete?',4,'24 ÷ 6 = 4.','24 ÷ 6 = 4.')],
  [pick(3,'observation','Look at the English word OBSERVATION. How many letters O does it contain?','Mira la palabra inglesa OBSERVATION. ¿Cuántas letras O contiene?',2,'There is one O at the beginning and another before the final N.','Hay una O al principio y otra antes de la N final.'),pick(3,'balloon','In the English word BALLOON, how many DIFFERENT letters appear more than once?','En la palabra inglesa BALLOON, ¿cuántas letras DIFERENTES aparecen más de una vez?',2,'L and O are repeated: two different letters.','Se repiten L y O: dos letras diferentes.')],
@@ -24,6 +25,11 @@ export const QUESTIONS=[
  [pick(15,'sum-even-a','Use the digits 1, 2, 3 and 4 once each to form every possible four-digit EVEN number. What is the SUM of those 12 numbers?','Usa 1, 2, 3 y 4 una vez cada una para formar todos los números PARES posibles de cuatro cifras. ¿Cuál es la SUMA de esos 12 números?',31116,'Six numbers end in 2; they sum to 17,772. Six end in 4; they sum to 13,344. Together: 31,116. In each group, each remaining digit appears twice in each other position.','Seis terminan en 2 y suman 17.772. Seis terminan en 4 y suman 13.344. Total: 31.116. En cada grupo, cada cifra restante aparece dos veces en cada otra posición.'),pick(15,'sum-even-b','Use the digits 2, 3, 4 and 5 once each to form every possible four-digit EVEN number. What is the SUM of those 12 numbers?','Usa 2, 3, 4 y 5 una vez cada una para formar todos los números PARES posibles de cuatro cifras. ¿Cuál es la SUMA de esos 12 números?',48876,'Six numbers end in 2 and sum to 26,652. Six end in 4 and sum to 22,224. Total: 48,876. In each group, each remaining digit appears twice in each other position.','Seis terminan en 2 y suman 26.652. Seis terminan en 4 y suman 22.224. Total: 48.876. En cada grupo, cada cifra restante aparece dos veces en cada otra posición.')]
 
 ];
-export function buildDeck(picks){return QUESTIONS.map((variants,i)=>{const n=picks?.[i]??0,q=JSON.parse(JSON.stringify(variants[n%variants.length]));if(q.kind==='choice'){const turn=(n>>1)%4,old=Number(q.accepted[0]);for(const lang of ['en','es'])q.choices[lang]=q.choices[lang].slice(turn).concat(q.choices[lang].slice(0,turn));q.accepted=[String((old-turn+4)%4)];}return q;});}
+// Retire the old 30 from new deals: historic games did not retain enough data to identify prior exposure.
+export const QUESTIONS=EXTRA_QUESTIONS;
+function rotated(question,n){const q=JSON.parse(JSON.stringify(question)),turn=n%4,old=Number(q.accepted[0]);for(const lang of ['en','es'])q.choices[lang]=q.choices[lang].slice(turn).concat(q.choices[lang].slice(0,turn));q.accepted=[String((old-turn+4)%4)];return q;}
+export function buildDeck(picks){return QUESTIONS.map((variants,i)=>{const n=picks?.[i]??0;return rotated(variants[n%variants.length],(n>>1)%4);});}
+// Every stage has an independently rotated list. SQL selects its first unseen question under the room lock.
+export function buildMainPool(picks){return QUESTIONS.map((variants,i)=>{const n=picks?.[i]??0;return variants.map((_,j)=>rotated(variants[(n+j)%variants.length],(n>>1)%4));});}
 
-export {buildTieQuestion} from './tie-questions.mjs';
+export {buildTieQuestion,buildTiePool} from './tie-questions.mjs';
