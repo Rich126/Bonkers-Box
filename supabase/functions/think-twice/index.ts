@@ -19,8 +19,9 @@ Deno.serve(async(req:Request)=>{const origin=req.headers.get('Origin')||'',heade
  if(req.method!=='POST')return reply({error:'post_required'},405);
  if(!KEYS.has(req.headers.get('apikey')||''))return reply({error:'invalid_key'},401);
  let data:any;try{data=await read(req);}catch{return reply({error:'bad_request'},400);}
- if(!data||typeof data!=='object'||!['create','join','sync','leave','answer','start','next','pause','extend','reveal','void','lives','remove','restart','end','profile','avatars'].includes(data.action))return reply({error:'bad_request'},400);
+ if(!data||typeof data!=='object'||!['create','join','sync','leave','answer','start','next','pause','extend','reveal','void','lives','remove','restart','end','profile','avatars','watch'].includes(data.action))return reply({error:'bad_request'},400);
  try{
+  if(data.action==='watch'){const code=String(data.code||'').toUpperCase().trim(),ids=data.player_ids??[];if(!/^[A-Z0-9]{6}$/.test(code)||!Array.isArray(ids)||ids.length>12||ids.some((id:any)=>typeof id!=='string'||!uuid.test(id)))return reply({error:'bad_request'},400);const value=await rpc('tt_watch',{p_code:code,p_ids:ids});return reply(value,value?.error?404:200);}
   let token=String(data.token||''),player:string|null=data.player_id||null,payload:any={};
   if(['create','join'].includes(data.action)){
    const name=clean(data.name,24);if(name.length<2)return reply({error:'invalid_name'},400);

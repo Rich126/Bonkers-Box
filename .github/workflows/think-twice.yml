@@ -18,4 +18,5 @@ jobs:
       - run: mkdir -p .work/think-twice
       - run: node think-twice/tests/database.cjs
       - run: node think-twice/tests/edge.cjs
+      - run: node think-twice/tests/spectators.cjs
       - run: NODE_PATH="$PWD/.work/test-tools/node_modules" node think-twice/tests/browser.cjs
