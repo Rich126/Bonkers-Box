@@ -51,3 +51,5 @@ For a fresh group, ten complete 15-stage games are available without repeating a
 
 ## TV spectators
 Open `watch.html`, enter the room code, and use Full screen. The lobby also offers Watch on TV. No contestant or host token is created; spectators cannot answer or administer. Room codes grant read-only access including the room’s finished portraits. Answers stay hidden until reveal. Avatar cards show hearts and grey eliminated contestants. Between-round summaries appear on phones and TVs. Apply `think-twice-spectators.sql` then redeploy the Edge function.
+
+Room and TV screens include locally generated QR invitations beside the room code. Scanning opens the regular contestant setup with the code prefilled; no player token or admin access is encoded. The bundled MIT-licensed qrcode-generator 2.0.4 needs no external QR service.
