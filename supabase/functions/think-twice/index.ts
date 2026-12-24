@@ -1,3 +1,4 @@
+import {avatarPayload} from './avatars.mjs';
 import {buildDeck,buildTieQuestion} from './questions.mjs';
 const BASE=Deno.env.get('SUPABASE_URL')||'';
 const envMap=(key:string)=>{try{return JSON.parse(Deno.env.get(key)||'{}');}catch{return {};}};
@@ -10,14 +11,14 @@ const hash=async(value:string)=>hex(new Uint8Array(await crypto.subtle.digest('S
 const clean=(v:unknown,max:number)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]/g,'').trim().replace(/\s+/g,' ').slice(0,max):'';
 function roomCode(){const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return [...crypto.getRandomValues(new Uint8Array(6))].map(i=>chars[i%32]).join('');}
 async function rpc(name:string,payload:unknown){const headers:Record<string,string>={apikey:ADMIN,'Content-Type':'application/json'};if(ADMIN.startsWith('eyJ'))headers.Authorization='Bearer '+ADMIN;const r=await fetch(BASE+'/rest/v1/rpc/'+name,{method:'POST',headers,body:JSON.stringify(payload)});const value=await r.json();if(!r.ok)throw Error('Database unavailable');return value;}
-async function read(req:Request){if(!req.body)throw Error('Missing body');const reader=req.body.getReader(),parts:Uint8Array[]=[];let n=0;while(true){const v=await reader.read();if(v.done)break;n+=v.value.byteLength;if(n>4096){await reader.cancel();throw Error('Body too large');}parts.push(v.value);}const all=new Uint8Array(n);let at=0;for(const p of parts){all.set(p,at);at+=p.length;}return JSON.parse(new TextDecoder().decode(all));}
+async function read(req:Request){if(!req.body)throw Error('Missing body');const reader=req.body.getReader(),parts:Uint8Array[]=[];let n=0;while(true){const v=await reader.read();if(v.done)break;n+=v.value.byteLength;if(n>65536){await reader.cancel();throw Error('Body too large');}parts.push(v.value);}const all=new Uint8Array(n);let at=0;for(const p of parts){all.set(p,at);at+=p.length;}return JSON.parse(new TextDecoder().decode(all));}
 Deno.serve(async(req:Request)=>{const origin=req.headers.get('Origin')||'',headers:Record<string,string>={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','Access-Control-Allow-Headers':'apikey, content-type, authorization','Access-Control-Allow-Methods':'POST, OPTIONS'};if(ORIGINS.has(origin))headers['Access-Control-Allow-Origin']=origin;const reply=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers});
  if(origin&&!ORIGINS.has(origin))return reply({error:'origin_denied'},403);
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return reply({error:'post_required'},405);
  if(!KEYS.has(req.headers.get('apikey')||''))return reply({error:'invalid_key'},401);
  let data:any;try{data=await read(req);}catch{return reply({error:'bad_request'},400);}
- if(!data||typeof data!=='object'||!['create','join','sync','leave','answer','start','next','pause','extend','reveal','void','lives','remove','restart','end'].includes(data.action))return reply({error:'bad_request'},400);
+ if(!data||typeof data!=='object'||!['create','join','sync','leave','answer','start','next','pause','extend','reveal','void','lives','remove','restart','end','profile','avatars'].includes(data.action))return reply({error:'bad_request'},400);
  try{
   let token=String(data.token||''),player:string|null=data.player_id||null,payload:any={};
   if(['create','join'].includes(data.action)){
@@ -40,6 +41,8 @@ Deno.serve(async(req:Request)=>{const origin=req.headers.get('Origin')||'',heade
    if(data.action==='next')payload.tie_question=buildTieQuestion(crypto.getRandomValues(new Uint8Array(16)));
    if(data.action==='restart')payload.deck=buildDeck(crypto.getRandomValues(new Uint8Array(15)));
   }
+  if(['create','join','profile'].includes(data.action)){const avatar=avatarPayload(data);if(!avatar)return reply({error:'invalid_avatar'},400);Object.assign(payload,avatar);}
+  if(data.action==='avatars'){if(!Array.isArray(data.player_ids)||data.player_ids.length>12||data.player_ids.some((id:any)=>typeof id!=='string'||!uuid.test(id)))return reply({error:'bad_request'},400);payload.player_ids=data.player_ids;}
   let value:any;
   for(let attempt=0;attempt<3;attempt++){
    value=await rpc('tt_command',{p_action:data.action,p_player:player,p_token:await hash(token),p_payload:payload});

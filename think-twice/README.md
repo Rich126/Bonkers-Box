@@ -10,11 +10,11 @@ There are 30 original bilingual main-round puzzles, two variants per stage; a ga
 
 ## Installation
 
-1. For a new installation, apply `supabase/think-twice.sql` once. For an existing Think Twice installation, apply only `supabase/think-twice-winners.sql`; it preserves existing players, answers and main decks, and lets an unfinished shared finale continue into a tie-break.
-2. Deploy `supabase/functions/think-twice/{index.ts,questions.mjs,tie-questions.mjs,deno.json}` as the `think-twice` function. Its handler verifies the public API key itself and authenticates each player with a scoped random token; deploy with gateway `verify_jwt=false` for modern publishable keys.
+1. For a new installation, apply `supabase/think-twice.sql` once. For an older Think Twice installation, first apply `supabase/think-twice-winners.sql`, then `supabase/think-twice-portraits.sql`. If winner/tie-break rules are already installed, apply only the portraits upgrade; it preserves existing players, answers and main decks, and lets an unfinished shared finale continue into a tie-break.
+2. Deploy `supabase/functions/think-twice/{index.ts,questions.mjs,tie-questions.mjs,avatars.mjs,deno.json}` as the `think-twice` function. Its handler verifies the public API key itself and authenticates each player with a scoped random token; deploy with gateway `verify_jwt=false` for modern publishable keys.
 3. Serve this folder, `live/config.js`, `live/supabase.min.js` and the shared language scripts on the existing site. No service-role secret goes into browser code.
 
-Only dedicated `tt_*` tables and RPCs are used; no other game tables are changed. Room decks and answers are private to the server. Only revision signals are readable through Realtime. Five-second authenticated polling also works when WebSockets are blocked. Refresh reconnects using sessionStorage; disconnected seats expire after 90 seconds, rooms after 24 hours. Old closed rooms are removed during later room creation. Only one active name per room is allowed.
+Only dedicated `tt_*` tables and RPCs are used; no other game tables are changed. Room decks and answers are private to the server. Only revision signals are readable through Realtime. Five-second authenticated polling also works when WebSockets are blocked. Refresh and browser reopening recover the saved seat from sessionStorage or a room-scoped localStorage backup. Backgrounding or locking a phone never removes its seat or host rights. Away badges appear after 45 seconds without activity. The normal question timer still runs while a phone is locked; the host can pause it. Only explicit Leave, host Remove or the 24-hour room expiry retires a seat. Expired rooms are purged during later room creation. Only one active name per room is allowed.
 
 ## Verification
 
@@ -28,3 +28,11 @@ NODE_PATH="$PWD/.work/test-tools/node_modules" node think-twice/tests/browser.cj
 ```
 
 Use system `/usr/bin/chromium`, set `PARTY_BROWSER_PATH`, or install Playwright Chromium. Tests create an isolated PostgreSQL database, execute the actual SQL and Edge handler, and run three independent browsers through complete games. No production game data is used. Existing rooms retain their saved deck; new question formats apply when creating or restarting a game. Screenshots/logs belong in `.work/think-twice/` and are not published.
+
+## Characters and privacy
+
+Players first create a named contestant with a preset or a free on-device comic portrait. The browser camera/photo picker supplies the source. Canvas processing adds ink outlines, colour quantisation, slight eye exaggeration and an oversized-head comic frame; it is a filter, not a generative-AI likeness service. Crop, zoom and ink settings can be adjusted before joining. No Python server, image API account or paid image service is needed. Optional browser-native face detection only helps framing and stays on device.
+
+The original photo remains in browser memory and is never posted. Only a flattened, metadata-free JPEG up to 256×256 and 48,000 characters is shared when the player creates or joins a room. The generated portrait and style are saved locally for reuse. Character image bytes are private in `tt_players`, omitted from normal game snapshots and fetched once per version through authenticated, same-room `avatars` requests in batches of twelve. Other rooms cannot read them. Portraits are cleared when a room closes or is accessed after expiry; expired room rows are deleted on later room creation. Existing other-game records are not involved.
+
+A browser test covers the full creator/photo conversion/sharing flow, a five-minute simulated phone sleep, recovery in a fresh tab with the same player identity, and winner/tie-break play. Physical lock-screen and native camera behaviour should also be checked on the actual iPhone/iPad browsers being used.

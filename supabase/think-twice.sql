@@ -12,6 +12,7 @@ create table public.tt_players(
  id uuid primary key default gen_random_uuid(),room_id uuid not null references public.tt_rooms(id) on delete cascade,
  token_hash text unique not null check(token_hash ~ '^[a-f0-9]{64}$'),name text not null check(char_length(name) between 2 and 24 and name=btrim(name) and name !~ '[[:cntrl:]]'),
  lives integer not null default 2 check(lives between 0 and 2),correct_count integer not null default 0,eligible boolean not null default false,
+ avatar_style jsonb not null default '{"preset":0,"colour":0}' check(jsonb_typeof(avatar_style)='object' and length(avatar_style::text)<=128),avatar_image text check(avatar_image is null or(length(avatar_image) between 100 and 48000 and avatar_image ~ '^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$')),avatar_version uuid,
  joined_at timestamptz not null default now(),last_seen timestamptz not null default now(),left_at timestamptz
 );
 create unique index tt_active_name_idx on public.tt_players(room_id,lower(name)) where left_at is null;
@@ -43,15 +44,23 @@ $$;
 create function public.tt_touch(p_room uuid) returns void language sql security invoker set search_path=pg_catalog,public as $$
  update public.tt_room_signals set revision=revision+1,updated_at=clock_timestamp() where room_id=p_room
 $$;
+create function public.tt_cleanup() returns void language sql security invoker set search_path=pg_catalog,public as $$
+ delete from public.tt_rooms where expires_at<=clock_timestamp();
+ delete from public.tt_rate_limits where created_at<clock_timestamp()-interval '1 day';
+$$;
 create function public.tt_reap(p_room uuid) returns void language plpgsql security invoker set search_path=pg_catalog,public as $$
-declare r public.tt_rooms;next_host uuid;gone integer;
+declare r public.tt_rooms;next_host uuid;changed boolean default false;
 begin
- select * into r from public.tt_rooms where id=p_room for update;if not found or r.phase='closed' then return;end if;
- update public.tt_players set left_at=clock_timestamp(),eligible=false where room_id=p_room and left_at is null and(last_seen<clock_timestamp()-interval '90 seconds' or r.expires_at<=clock_timestamp());get diagnostics gone=row_count;
- select id into next_host from public.tt_players where room_id=p_room and left_at is null order by joined_at,id limit 1;
- if next_host is null then update public.tt_rooms set phase='closed' where id=p_room;
- elsif not exists(select 1 from public.tt_players where id=r.host_id and left_at is null) then update public.tt_rooms set host_id=next_host,notice=jsonb_build_object('action','host_changed','name',(select name from public.tt_players where id=next_host)) where id=p_room;gone=gone+1;end if;
- if gone>0 or next_host is null then perform public.tt_touch(p_room);end if;
+ select * into r from public.tt_rooms where id=p_room for update;if not found then return;end if;
+ -- Browser suspension is not a departure. Only explicit leave/remove or room expiry retires a seat.
+ if r.expires_at<=clock_timestamp() then update public.tt_players set left_at=coalesce(left_at,clock_timestamp()),eligible=false where room_id=p_room;update public.tt_rooms set phase='closed' where id=p_room;changed=true;
+ elsif r.phase<>'closed' then
+  select id into next_host from public.tt_players where room_id=p_room and left_at is null order by (last_seen>=clock_timestamp()-interval '45 seconds') desc,joined_at,id limit 1;
+  if next_host is null then update public.tt_rooms set phase='closed' where id=p_room;changed=true;
+  elsif not exists(select 1 from public.tt_players where id=r.host_id and left_at is null) then update public.tt_rooms set host_id=next_host,notice=jsonb_build_object('action','host_changed','name',(select name from public.tt_players where id=next_host)) where id=p_room;changed=true;end if;
+ end if;
+ if exists(select 1 from public.tt_rooms where id=p_room and phase='closed') then update public.tt_players set avatar_image=null,avatar_version=null where room_id=p_room and avatar_image is not null;end if;
+ if changed then perform public.tt_touch(p_room);end if;
 end $$;
 create function public.tt_outcome(p_room uuid) returns void language plpgsql security invoker set search_path=pg_catalog,public as $$
 declare r public.tt_rooms;alive integer;sole uuid;
@@ -93,10 +102,10 @@ begin
  if r.question_index>=0 then q=(r.deck->r.question_index)-'accepted';if r.phase='question' then q=q-'answer'-'explanation';end if;end if;
  select * into a from public.tt_answers where room_id=p_room and player_id=p_self and game_no=r.game_no and question_index=r.question_index;
  return jsonb_build_object('server_now',clock_timestamp(),
- 'room',jsonb_build_object('id',r.id,'code',r.code,'title',r.title,'host_id',r.host_id,'phase',r.phase,'game_no',r.game_no,'question_index',r.question_index,'total',15,'tie_break',r.question_index>=15,'tie_break_round',greatest(0,r.question_index-14),'tie_break_pending',r.phase='reveal' and r.question_index>=14,'all_missed',r.question_index>=15 and r.phase='reveal' and not r.voided and not exists(select 1 from public.tt_answers final_answer where final_answer.room_id=p_room and final_answer.game_no=r.game_no and final_answer.question_index=r.question_index and final_answer.status='correct'),'seconds',r.seconds,'deadline',r.deadline,'paused',r.paused,'remaining_ms',r.remaining_ms,'voided',r.voided,'end_reason',r.end_reason,'notice',r.notice,'revision',(select revision from public.tt_room_signals where room_id=p_room)),
- 'question',q,'self',jsonb_build_object('id',p.id,'name',p.name,'lives',p.lives,'correct',p.correct_count,'is_host',p.id=r.host_id,'eligible',p.eligible,'answer',a.answer,'answered',coalesce(a.given,false),'status',case when r.phase<>'question' then a.status else null end),
- 'players',(select coalesce(jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'lives',x.lives,'correct',x.correct_count,'is_host',x.id=r.host_id,'eligible',x.eligible,'answered',exists(select 1 from public.tt_answers y where y.room_id=p_room and y.player_id=x.id and y.game_no=r.game_no and y.question_index=r.question_index and y.given),'status',case when r.phase<>'question' then(select y.status from public.tt_answers y where y.room_id=p_room and y.player_id=x.id and y.game_no=r.game_no and y.question_index=r.question_index) else null end) order by x.correct_count desc,x.lives desc,x.joined_at,x.id),'[]') from public.tt_players x where x.room_id=p_room and x.left_at is null),
- 'winners',(select coalesce(jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'correct',x.correct_count,'lives',x.lives) order by x.joined_at,x.id),'[]') from public.tt_players x where x.room_id=p_room and x.id=r.winner_id and r.phase='finished'));
+ 'room',jsonb_build_object('id',r.id,'code',r.code,'expires_at',r.expires_at,'title',r.title,'host_id',r.host_id,'phase',r.phase,'game_no',r.game_no,'question_index',r.question_index,'total',15,'tie_break',r.question_index>=15,'tie_break_round',greatest(0,r.question_index-14),'tie_break_pending',r.phase='reveal' and r.question_index>=14,'all_missed',r.question_index>=15 and r.phase='reveal' and not r.voided and not exists(select 1 from public.tt_answers final_answer where final_answer.room_id=p_room and final_answer.game_no=r.game_no and final_answer.question_index=r.question_index and final_answer.status='correct'),'seconds',r.seconds,'deadline',r.deadline,'paused',r.paused,'remaining_ms',r.remaining_ms,'voided',r.voided,'end_reason',r.end_reason,'notice',r.notice,'revision',(select revision from public.tt_room_signals where room_id=p_room)),
+ 'question',q,'self',jsonb_build_object('id',p.id,'name',p.name,'avatar',p.avatar_style,'avatar_version',p.avatar_version,'lives',p.lives,'correct',p.correct_count,'is_host',p.id=r.host_id,'eligible',p.eligible,'answer',a.answer,'answered',coalesce(a.given,false),'status',case when r.phase<>'question' then a.status else null end),
+ 'players',(select coalesce(jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'avatar',x.avatar_style,'avatar_version',x.avatar_version,'connected',x.last_seen>=clock_timestamp()-interval '45 seconds','lives',x.lives,'correct',x.correct_count,'is_host',x.id=r.host_id,'eligible',x.eligible,'answered',exists(select 1 from public.tt_answers y where y.room_id=p_room and y.player_id=x.id and y.game_no=r.game_no and y.question_index=r.question_index and y.given),'status',case when r.phase<>'question' then(select y.status from public.tt_answers y where y.room_id=p_room and y.player_id=x.id and y.game_no=r.game_no and y.question_index=r.question_index) else null end) order by x.correct_count desc,x.lives desc,x.joined_at,x.id),'[]') from public.tt_players x where x.room_id=p_room and x.left_at is null),
+ 'winners',(select coalesce(jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'avatar',x.avatar_style,'avatar_version',x.avatar_version,'correct',x.correct_count,'lives',x.lives) order by x.joined_at,x.id),'[]') from public.tt_players x where x.room_id=p_room and x.id=r.winner_id and r.phase='finished'));
 end $$;
 create function public.tt_gate(p_key text,p_seconds integer,p_limit integer) returns boolean language plpgsql security invoker set search_path=pg_catalog,public as $$
 declare count integer;
@@ -111,7 +120,7 @@ begin
    if jsonb_typeof(p_payload->'deck') is distinct from 'array' or jsonb_array_length(p_payload->'deck')<>15 or exists(select 1 from jsonb_array_elements(p_payload->'deck') q where jsonb_typeof(q->'accepted') is distinct from 'array' or jsonb_array_length(q->'accepted')<1) then return jsonb_build_object('error','invalid_deck');end if;
    if coalesce(p_payload->>'code','') !~ '^[A-Z0-9]{6}$' or char_length(coalesce(p_payload->>'title','')) not between 1 and 60 or (p_payload->>'seconds')::integer not between 15 and 120 then return jsonb_build_object('error','bad_request');end if;
    if exists(select 1 from public.tt_rooms where code=p_payload->>'code') then return jsonb_build_object('error','code_collision');end if;
-   delete from public.tt_rooms where phase='closed' and expires_at<clock_timestamp()-interval '7 days';delete from public.tt_rate_limits where created_at<clock_timestamp()-interval '1 day';
+   perform public.tt_cleanup();
    begin insert into public.tt_rooms(code,title,deck,seconds) values(p_payload->>'code',p_payload->>'title',p_payload->'deck',(p_payload->>'seconds')::integer) returning * into r;exception when unique_violation then return jsonb_build_object('error','code_collision');end;
   else
    select * into r from public.tt_rooms where code=p_payload->>'code' for update;if not found then return jsonb_build_object('error','invalid_code');end if;
@@ -121,7 +130,7 @@ begin
    if exists(select 1 from public.tt_players where room_id=r.id and left_at is null and lower(name)=lower(v_name)) then return jsonb_build_object('error','name_taken');end if;
    if (select count(*) from public.tt_players where room_id=r.id and left_at is null)>=60 then return jsonb_build_object('error','room_full');end if;
   end if;
-  insert into public.tt_players(room_id,token_hash,name) values(r.id,p_token,v_name) returning * into p;
+  insert into public.tt_players(room_id,token_hash,name,avatar_style,avatar_image,avatar_version) values(r.id,p_token,v_name,coalesce(p_payload->'avatar_style','{"preset":0,"colour":0}'::jsonb),p_payload->>'avatar_image',case when p_payload->>'avatar_image' is not null then gen_random_uuid() else null end) returning * into p;
   if p_action='create' then update public.tt_rooms set host_id=p.id where id=r.id;insert into public.tt_room_signals(room_id) values(r.id);else perform public.tt_touch(r.id);end if;
   return public.tt_snapshot(r.id,p.id);
  end if;
@@ -129,6 +138,14 @@ begin
  select * into r from public.tt_rooms where id=p.room_id for update;perform public.tt_sweep(r.id);select * into r from public.tt_rooms where id=r.id;select * into p from public.tt_players where id=p.id;
  if r.phase='closed' then return jsonb_build_object('closed',true);end if;if p.left_at is not null then return jsonb_build_object('error','session_expired');end if;
  update public.tt_players set last_seen=clock_timestamp() where id=p.id;
+ if p_action='avatars' then
+  if jsonb_typeof(p_payload->'player_ids') is distinct from 'array' or jsonb_array_length(p_payload->'player_ids')>12 then return jsonb_build_object('error','bad_request');end if;
+  return jsonb_build_object('images',(select coalesce(jsonb_agg(jsonb_build_object('id',portrait.id,'version',portrait.avatar_version,'image',portrait.avatar_image)),'[]') from public.tt_players portrait where portrait.room_id=r.id and(portrait.left_at is null or portrait.id=r.winner_id) and portrait.avatar_image is not null and portrait.id::text in(select jsonb_array_elements_text(p_payload->'player_ids'))));
+ end if;
+ if p_action='profile' then
+  update public.tt_players set avatar_style=coalesce(p_payload->'avatar_style','{"preset":0,"colour":0}'::jsonb),avatar_image=p_payload->>'avatar_image',avatar_version=case when p_payload->>'avatar_image' is not null then gen_random_uuid() else null end where id=p.id;
+  perform public.tt_touch(r.id);return public.tt_snapshot(r.id,p.id);
+ end if;
  if p_action='sync' then return public.tt_snapshot(r.id,p.id);end if;
  if p_action='leave' then update public.tt_players set left_at=clock_timestamp(),eligible=false where id=p.id;perform public.tt_sweep(r.id);perform public.tt_touch(r.id);return jsonb_build_object('left',true);end if;
  if p_action='answer' then
@@ -186,7 +203,7 @@ begin
  else return jsonb_build_object('error','bad_request');end if;
  perform public.tt_touch(r.id);return public.tt_snapshot(r.id,p.id);
 end $$;
-revoke all on function public.tt_norm(text),public.tt_touch(uuid),public.tt_reap(uuid),public.tt_outcome(uuid),public.tt_grade(uuid,boolean),public.tt_sweep(uuid),public.tt_snapshot(uuid,uuid),public.tt_gate(text,integer,integer),public.tt_command(text,uuid,text,jsonb) from public,anon,authenticated;
-grant execute on function public.tt_norm(text),public.tt_touch(uuid),public.tt_reap(uuid),public.tt_outcome(uuid),public.tt_grade(uuid,boolean),public.tt_sweep(uuid),public.tt_snapshot(uuid,uuid),public.tt_gate(text,integer,integer),public.tt_command(text,uuid,text,jsonb) to service_role;
+revoke all on function public.tt_cleanup(),public.tt_norm(text),public.tt_touch(uuid),public.tt_reap(uuid),public.tt_outcome(uuid),public.tt_grade(uuid,boolean),public.tt_sweep(uuid),public.tt_snapshot(uuid,uuid),public.tt_gate(text,integer,integer),public.tt_command(text,uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function public.tt_cleanup(),public.tt_norm(text),public.tt_touch(uuid),public.tt_reap(uuid),public.tt_outcome(uuid),public.tt_grade(uuid,boolean),public.tt_sweep(uuid),public.tt_snapshot(uuid,uuid),public.tt_gate(text,integer,integer),public.tt_command(text,uuid,text,jsonb) to service_role;
 do $$ begin if exists(select 1 from pg_publication where pubname='supabase_realtime') and not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='tt_room_signals') then alter publication supabase_realtime add table public.tt_room_signals;end if;end $$;
 notify pgrst,'reload schema';
